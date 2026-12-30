@@ -1,5 +1,3 @@
-import { partyMgr } from "@utils/js/partyMgr";
-
 import zh_CN from "./zh_CN";
 import zh_TW from "./zh_TW";
 import en_US from "./en_US";
@@ -23,7 +21,7 @@ const tipsArrays = {
 export const tipsHandler = {
     getTip: function (info) {
         // 从 tipsArray 中随机抽取元素作为返回的 Tip
-        const chosenArray = tipsArrays.chooseArrayByLocale().concat(partyMgr.filter.activateTips());
+        const chosenArray = tipsArrays.chooseArrayByLocale();
         let randTipRaw = chosenArray[Math.floor(Math.random() * chosenArray.length)];
         let randTipGot,
             erVal = false;

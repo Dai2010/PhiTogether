@@ -159,7 +159,8 @@
       "local": "本地谱面",
       "favourites": "收藏谱面",
       "pz": "&nbsp;PZ&nbsp;&nbsp;社区&nbsp;",
-      "pt": "&nbsp;PT&nbsp;&nbsp;社区&nbsp;"
+      "pt": "&nbsp;PT&nbsp;&nbsp;社区&nbsp;",
+      "phira": "Phira 社区"
     },
     "search": "搜索曲名",
     "import": "导入",

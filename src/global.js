@@ -7,7 +7,6 @@ import { App } from "@capacitor/app";
 import packageConfig from "../package.json";
 
 import { routes } from "@components/router";
-import multiplayerinst from "@components/multiplayer.vue";
 
 import { uploader } from "@renderers/sim-phi/assetsProcessor/reader";
 import shared from "@utils/js/shared.js";
@@ -112,10 +111,6 @@ router.beforeEach((to, from) => {
         case "/settings":
             s = document.getElementById("settings");
             break;
-        case "/multipanel":
-            shared.game.multiInstance.forceOpen = true;
-            shared.game.multiInstance.panelOpen = true;
-            break;
         case "/playing":
             shared.game.bubbleAnimator.stop();
             document.getElementById("backgroundCanvas").style.display = "none";
@@ -158,10 +153,6 @@ router.beforeEach((to, from) => {
             break;
         case "/settings":
             s2 = document.getElementById("settings");
-            break;
-        case "/multipanel":
-            shared.game.multiInstance.forceOpen = false;
-            shared.game.multiInstance.panelOpen = false;
             break;
         case "/playing":
             document.getElementById("backgroundCanvas").style.display = "block";
@@ -315,13 +306,7 @@ const ptAppInstance = createApp({
             return this.chartOffsetSurface * 1 + this.gameConfig.inputOffset * 1;
         },
         canBack() {
-            if (this.gameMode === "single") {
-                return !["/loading", "/startPage"].includes(this.$route.path);
-            } else {
-                return (
-                    this.$route.path === "/chartUpload" && shared.game.multiInstance.user.isOwner
-                );
-            }
+            return !["/loading", "/startPage"].includes(this.$route.path);
         },
         canSet() {
             if (this.gameMode === "single") {
@@ -419,7 +404,7 @@ const ptAppInstance = createApp({
         "gameConfig.resourcesType": {
             async handler(newVal, oldVal) {
                 if (ploading.currentId) return;
-                if (newVal.startsWith("together-pack") || newVal === "pt-custom") {
+                if (newVal.startsWith("together-pack")) {
                     try {
                         if (oldVal === "prpr-custom") {
                             const cache = await caches.open("PTv0-User");
@@ -460,10 +445,6 @@ const ptAppInstance = createApp({
         },
     },
     methods: {
-        loadCustomRes() {
-            msgHandler.sendMessage(this.$t("loadingPage.loadingRes"));
-            shared.game.simphi.reloadRes(this.gameConfig.customResourceLink, true);
-        },
         async removeThisRespack() {
             try {
                 await ptdb.skin.delete(this.gameConfig.prprRespackID);
@@ -502,10 +483,6 @@ const ptAppInstance = createApp({
                 },
             });
             input.click();
-        },
-        openMultiPanel() {
-            shared.game.multiInstance.panelOpen = true;
-            shared.game.multiInstance.panelChoice = "messages";
         },
         doCalibrate() {
             this.$router.push("/calibrate");
@@ -616,17 +593,13 @@ const ptAppInstance = createApp({
             if (shared.game.restartClearRecord) shared.game.restartClearRecord();
         },
         async playFinished() {
-            if (
-                replayMgr.replaying ||
-                (shared.game.multiInstance.room.compete_mode && shared.game.multiInstance.owner)
-            ) {
+            if (replayMgr.replaying) {
                 scoreLoadingAndResultData.display = false;
                 return;
             }
             shared.game.finishToRecord && shared.game.finishToRecord();
             const chartData = JSON.parse(sessionStorage.getItem("loadedChart"));
             // const shouldNotUploadPhiZone = this.noAccountMode || typeof chartData.id !== 'number' || this.gameConfig.autoplay || shared.game.app.speed != 1 || this.gameConfig.fullScreenJudge;
-            const isMulti = shared.game.ptmain.gameMode === "multi";
             const uploadPhizone = () => {
                 return new Promise(async (res, rej) => {
                     scoreLoadingAndResultData.display = false;
@@ -798,10 +771,6 @@ const ptAppInstance = createApp({
             // };
             await uploadPhizone();
             await savePTCRLocally();
-            // await autoUpload();
-            if (isMulti) {
-                shared.game.multiInstance.uploadScore();
-            }
         },
         async playerLoaded() {
             // add lchzh pause
@@ -858,49 +827,6 @@ const ptAppInstance = createApp({
             //   ploading.refreshBlurState();
             //   document.body.classList.add("noUIBlur");
             // }
-
-            // 请求通知权限以便发送通知
-            if (!this.gameConfig.notifyFinished) {
-                let onerr = e => {
-                    if (window.spec.isPhiTogetherApp) return;
-                    msgHandler.sendMessage(
-                        this.$t("askPermission.notification.err"),
-                        "error",
-                        false
-                    );
-                    this.gameConfig.notifyFinished = true;
-                };
-                if ("Notification" in self) {
-                    if (await msgHandler.confirm(this.$t("askPermission.notification.msg"))) {
-                        Notification.requestPermission()
-                            .then(() => {
-                                this.gameConfig.notifyFinished = true;
-                            })
-                            .catch(onerr);
-                    } else onerr();
-                } else onerr();
-            }
-
-            // 版本更新
-            try {
-                const resp = await fetch(`/latestVersion.json?nocacahe=nocache`);
-                const result = await resp.json();
-                if (window.spec.thisVersion != result.ver) {
-                    if (
-                        await msgHandler.confirm(
-                            this.$t("update.newVersionNotify", [
-                                window.spec.thisVersion,
-                                result.ver,
-                            ])
-                        )
-                    ) {
-                        this.update();
-                        return;
-                    }
-                }
-            } catch (e) {
-                msgHandler.sendMessage(this.$t("update.autoUpdateCheckFailed"), "error");
-            }
 
             document.addEventListener("fullscreenchange", () => {
                 if (full.check(mainCtn)) {
@@ -1138,23 +1064,6 @@ const ptAppInstance = createApp({
                     msgHandler.sendMessage(this.$t("phizone.login.autologinFailed"), "error");
                     recordMgr.reset(this.gameConfig.account.userBasicInfo);
                 });
-        },
-        update() {
-            caches.delete("PTv0-Main").then(() => {
-                const url = `/#${
-                    searchParams ? `/updateAndPlayChart?${searchParams.toString()}` : "update"
-                }`;
-                fetch(url, {
-                    headers: {
-                        Pragma: "no-cache",
-                        Expires: "-1",
-                        "Cache-Control": "no-cache",
-                    },
-                }).then(() => {
-                    window.location.href = url;
-                    window.location.reload();
-                });
-            });
         },
         loadUserRelatedInfo(access_token) {
             // ploading.l("正在更新用户信息", "login");
@@ -1436,10 +1345,6 @@ graphicHandler.register("resultHook", function (ctx, ctxos) {
 
 ptAppInstance.use(router);
 ptAppInstance.use(i18n);
-
-const multiPlayerInstance = createApp(multiplayerinst);
-multiPlayerInstance.use(i18n);
-multiPlayerInstance.mount("#multiplayer");
 
 const ptmain = ptAppInstance.mount("#app");
 

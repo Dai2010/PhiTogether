@@ -10,6 +10,7 @@ export enum ChartSource {
     Local,
     PhiZone,
     PhiTogether,
+    Phira,
 }
 export interface CachedSong {
     id: string | number;
@@ -86,6 +87,213 @@ function deepClone(d: any): any {
     return JSON.parse(JSON.stringify(d));
 }
 
+const phiraZipCache = new Map<string, Promise<any>>();
+const phiraAudioExts = ["mp3", "ogg", "wav", "aac", "m4a", "flac", "opus"];
+const phiraImageExts = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"];
+const phiraMimeTypes: Record<string, string> = {
+    mp3: "audio/mpeg",
+    ogg: "audio/ogg",
+    wav: "audio/wav",
+    aac: "audio/aac",
+    m4a: "audio/mp4",
+    flac: "audio/flac",
+    opus: "audio/ogg",
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp",
+    gif: "image/gif",
+    bmp: "image/bmp",
+    svg: "image/svg+xml",
+};
+
+function getFileExt(name: string): string {
+    const match = name.match(/\.([^.]+)$/);
+    return match ? match[1].toLowerCase() : "";
+}
+function parsePhiraInfo(text: string): Record<string, string> {
+    const info: Record<string, string> = {};
+    for (const line of text.split(/\r?\n/)) {
+        const match = line.match(/^([A-Za-z0-9_]+):\s*(.*)$/);
+        if (!match) continue;
+        let value = match[2].trim();
+        if (!value || value === "null") continue;
+        if (
+            (value.startsWith("'") && value.endsWith("'")) ||
+            (value.startsWith('"') && value.endsWith('"'))
+        )
+            value = value.slice(1, -1);
+        info[match[1]] = value;
+    }
+    return info;
+}
+function getPhiraZipUrl(meta: any): string {
+    return (meta && ((meta.origin && meta.origin.song) || meta.song)) || "";
+}
+async function fetchPhiraPackageBuffer(url: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+    const capacitor = (window as any).Capacitor;
+    if (
+        capacitor &&
+        typeof capacitor.isNativePlatform === "function" &&
+        capacitor.isNativePlatform() &&
+        capacitor.Plugins &&
+        capacitor.Plugins.CapacitorHttp
+    ) {
+        const res = await capacitor.Plugins.CapacitorHttp.get({
+            url,
+            responseType: "blob",
+        });
+        if (!res || res.status < 200 || res.status >= 300)
+            throw new Error(`Phira package request failed: ${res && res.status}`);
+        const binary = atob(String(res.data || ""));
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes.buffer;
+    }
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(`Phira package request failed: ${response.status}`);
+    return await response.arrayBuffer();
+}
+async function loadPhiraZip(url: string, signal?: AbortSignal) {
+    if (phiraZipCache.has(url)) return phiraZipCache.get(url);
+    const promise = (async () => {
+        const JSZip = (window as any).JSZip;
+        if (!JSZip) throw new Error("JSZip is not loaded");
+        return await JSZip.loadAsync(await fetchPhiraPackageBuffer(url, signal));
+    })();
+    phiraZipCache.set(url, promise);
+    promise.catch(() => phiraZipCache.delete(url));
+    if (phiraZipCache.size > 4) {
+        const oldest = phiraZipCache.keys().next().value;
+        if (oldest) phiraZipCache.delete(oldest);
+    }
+    return promise;
+}
+interface PhiraPackage {
+    chartText: string;
+    chartFile: Blob;
+    songFile: Blob;
+    illustrationFile: Blob;
+    info: Record<string, string>;
+}
+async function extractPhiraPackage(zip: any): Promise<PhiraPackage> {
+    const entries: any[] = Object.values(zip.files).filter(
+        (file: any) => !file.dir && !/(^|\/)(__MACOSX|\._)/.test(file.name)
+    );
+    const baseName = (name: string) => name.split("/").pop() || name;
+    const infoEntry = entries.find((file: any) =>
+        /^info\.(yml|yaml|txt)$/i.test(baseName(file.name))
+    );
+    const info: Record<string, string> = infoEntry
+        ? parsePhiraInfo(await infoEntry.async("string"))
+        : {};
+    const findByName = (name?: string) => {
+        if (!name) return null;
+        const target = baseName(name);
+        return (
+            entries.find((file: any) => file.name === name) ||
+            entries.find((file: any) => baseName(file.name) === target) ||
+            null
+        );
+    };
+    const findByExts = (exts: string[]) =>
+        entries.filter((file: any) => exts.includes(getFileExt(baseName(file.name))));
+
+    let chartEntry = findByName(info.chart);
+    let chartText = chartEntry ? await chartEntry.async("string") : "";
+    if (!chartEntry) {
+        let fallback: any = null;
+        let fallbackText = "";
+        for (const entry of entries.filter(
+            (file: any) =>
+                getFileExt(baseName(file.name)) === "json" &&
+                !/^info\./i.test(baseName(file.name))
+        )) {
+            const text = await entry.async("string");
+            try {
+                const parsed = JSON.parse(text);
+                if (
+                    parsed &&
+                    (parsed.META || parsed.judgeLineList || parsed.formatVersion !== undefined)
+                ) {
+                    chartEntry = entry;
+                    chartText = text;
+                    break;
+                }
+            } catch {
+                // not a chart json
+            }
+            if (!fallback || text.length > fallbackText.length) {
+                fallback = entry;
+                fallbackText = text;
+            }
+        }
+        if (!chartEntry) {
+            chartEntry = fallback;
+            chartText = fallbackText;
+        }
+    }
+    if (!chartEntry) throw new Error("Phira 谱面包中未找到谱面文件");
+    const audioEntry = findByName(info.music) || findByExts(phiraAudioExts)[0];
+    const imageEntry = findByName(info.illustration) || findByExts(phiraImageExts)[0];
+    if (!audioEntry) throw new Error("Phira 谱面包中未找到音频文件");
+    if (!imageEntry) throw new Error("Phira 谱面包中未找到曲绘文件");
+    const toBlob = async (entry: any) => {
+        const type = phiraMimeTypes[getFileExt(baseName(entry.name))] || "";
+        const buffer = await entry.async("arraybuffer");
+        return new Blob([buffer], type ? { type } : undefined);
+    };
+    return {
+        chartText,
+        chartFile: new Blob([chartText], { type: "application/json" }),
+        songFile: await toBlob(audioEntry),
+        illustrationFile: await toBlob(imageEntry),
+        info,
+    };
+}
+async function ensurePhiraCached(
+    songMeta: SongMeta | undefined,
+    chartMeta?: ChartMeta,
+    signal?: AbortSignal
+): Promise<void> {
+    if (!songMeta) throw new Error("Phira song metadata is missing");
+    const chart = chartMeta || (songMeta.charts && songMeta.charts[0]);
+    const cachedSong = await getCachedSong(songMeta.id).catch(() => null);
+    const cachedChart = chart ? await getCachedChart(chart.id).catch(() => null) : null;
+    const needSong = !cachedSong;
+    const needChart = !!chart && !cachedChart;
+    if (!needSong && !needChart) return;
+    const zipUrl = getPhiraZipUrl(songMeta) || (chart ? (chart.chart as string) : "");
+    const zip = await loadPhiraZip(zipUrl, signal);
+    const pkg = await extractPhiraPackage(zip);
+    if (needSong) {
+        await saveCachedSong({
+            id: parseCustomServerChartId(songMeta.id),
+            name: songMeta.name,
+            composer: songMeta.composer,
+            illustrator: songMeta.illustrator || pkg.info.illustrator || songMeta.composer,
+            from: ChartSource.Phira,
+            songFile: pkg.songFile,
+            illustrationFile: pkg.illustrationFile,
+            origin: deepClone(songMeta),
+        });
+    }
+    if (chart && needChart) {
+        await saveCachedChart({
+            id: parseCustomServerChartId(chart.id),
+            level: chart.level,
+            difficulty: chart.difficulty,
+            from: ChartSource.Phira,
+            charter: chart.charter,
+            notes: chart.notes,
+            song: parseCustomServerChartId(songMeta.id),
+            chartFile: pkg.chartFile,
+            md5: md5(pkg.chartText),
+            origin: deepClone(chart),
+        });
+    }
+}
+
 async function haveSong(songId: string) {
     const allCharts = await getAllChartsKeys(ObjectStores.Song);
     return !!allCharts.includes(songId);
@@ -96,16 +304,26 @@ async function downloadSong(
     songFile?: Blob,
     illustrationFile?: Blob
 ): Promise<CachedSong> {
+    let illustrator = songInfo.illustrator || songInfo.composer;
+    if (songInfo.isFromPhira && !songFile) {
+        const zip = await loadPhiraZip(getPhiraZipUrl(songInfo));
+        const pkg = await extractPhiraPackage(zip);
+        songFile = pkg.songFile;
+        illustrationFile = pkg.illustrationFile;
+        illustrator = songInfo.illustrator || pkg.info.illustrator || songInfo.composer;
+    }
     return {
         id: parseCustomServerChartId(songInfo.id),
         name: songInfo.name,
         composer: songInfo.composer,
-        illustrator: songInfo.composer,
+        illustrator,
         from: songInfo.isFromPhiZone
             ? ChartSource.PhiZone
-            : songInfo.isFromURL
-              ? ChartSource.Unknown
-              : ChartSource.PhiTogether,
+            : songInfo.isFromPhira
+              ? ChartSource.Phira
+              : songInfo.isFromURL
+                ? ChartSource.Unknown
+                : ChartSource.PhiTogether,
         songFile: songFile || (await fetch(getNoCacheURL(songInfo.song)).then(f => f.blob())),
         illustrationFile:
             illustrationFile ||
@@ -137,9 +355,11 @@ async function downloadChart(
 
     const source = chartInfo.isFromPhiZone
         ? ChartSource.PhiZone
-        : chartInfo.isFromURL
-          ? ChartSource.Unknown
-          : ChartSource.PhiTogether;
+        : chartInfo.isFromPhira
+          ? ChartSource.Phira
+          : chartInfo.isFromURL
+            ? ChartSource.Unknown
+            : ChartSource.PhiTogether;
     const chartBlob: Blob = chartFile
         ? chartFile instanceof Blob
             ? chartFile
@@ -331,6 +551,17 @@ function getChartsFilesByMeta(
     chartMeta: ChartMeta,
     songMeta?: SongMeta
 ): Promise<[Blob, Blob, Blob, ChartAsset[] | null] | null> {
+    if ((chartMeta as any).isFromPhira || (songMeta && (songMeta as any).isFromPhira)) {
+        return new Promise((res, rej) => {
+            const sm =
+                songMeta ||
+                (typeof chartMeta.song === "object" ? (chartMeta.song as SongMeta) : undefined);
+            ensurePhiraCached(sm, chartMeta)
+                .then(() => getChartsFiles(parseCustomServerChartId(chartMeta.id)))
+                .then(files => res(files))
+                .catch(e => rej(e));
+        });
+    }
     return new Promise((res, rej) => {
         if (!songMeta)
             if (chartMeta.song instanceof Object) songMeta = chartMeta.song;
@@ -393,6 +624,7 @@ function cachedChart2Meta(cachedChart: CachedChart): ChartMeta<string | number> 
         assetsNum: cachedChart.assetsFile ? cachedChart.assetsFile.length : 0,
         isFromPhiZone: cachedChart.from === ChartSource.PhiZone,
         isFromURL: cachedChart.from === ChartSource.Unknown,
+        isFromPhira: cachedChart.from === ChartSource.Phira,
         origin: cachedChart.origin,
     };
 }
@@ -408,6 +640,7 @@ function cachedSong2Meta(cachedSong: CachedSong): SongMeta {
         charts: cachedSong.charts,
         isFromPhiZone: cachedSong.from === ChartSource.PhiZone,
         isFromURL: cachedSong.from === ChartSource.Unknown,
+        isFromPhira: cachedSong.from === ChartSource.Phira,
         origin: cachedSong.origin,
     };
 }
@@ -519,7 +752,19 @@ async function getSongFile(meta: SongMeta, init?: RequestInit): Promise<Response
     const cachedSongFile = await getCachedSong(meta.id)
         .then(s => new Response(s.songFile))
         .catch(e => null);
-    return cachedSongFile || fetch(meta.song, init);
+    if (cachedSongFile) return cachedSongFile;
+    if ((meta as any).isFromPhira) {
+        const chart = meta.charts && meta.charts[0];
+        if (chart) {
+            await ensurePhiraCached(meta, chart, init?.signal || undefined);
+            const cachedSong = await getCachedSong(meta.id).catch(() => null);
+            if (cachedSong && cachedSong.songFile) return new Response(cachedSong.songFile);
+        }
+        const zip = await loadPhiraZip(getPhiraZipUrl(meta), init?.signal || undefined);
+        const pkg = await extractPhiraPackage(zip);
+        return new Response(pkg.songFile);
+    }
+    return fetch(meta.song, init);
 }
 
 export {

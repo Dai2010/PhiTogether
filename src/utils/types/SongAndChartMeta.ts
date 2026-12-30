@@ -16,6 +16,7 @@ export interface SongMeta<fileType = string> {
     charts?: ChartMeta[] | null;
     isFromPhiZone?: boolean;
     isFromURL?: boolean;
+    isFromPhira?: boolean;
     origin?: SongMeta;
 }
 export interface ChartMeta<songType = string | SongMeta, fileType = string> {
@@ -33,6 +34,7 @@ export interface ChartMeta<songType = string | SongMeta, fileType = string> {
     like_count?: number | null;
     isFromPhiZone?: boolean;
     isFromURL?: boolean;
+    isFromPhira?: boolean;
     origin?: ChartMeta;
 }
 

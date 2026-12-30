@@ -128,13 +128,6 @@ export const PhiZoneAPI = {
                     if (!result.data.avatar)
                         result.data.avatar =
                             "https://res.phizone.cn/akFOXszKg7n9DQXWDBFA4AEJ39MtdCWo/Transparent_Akkarin.webp";
-                    const additionInfo = await this.getUserAdditionInfo(
-                        access_token,
-                        result.data.id
-                    );
-                    for (const i in additionInfo) {
-                        result.data[i] = additionInfo[i];
-                    }
                     res(result.data);
                 } else {
                     if (result.detail) rej(result.detail);
@@ -142,33 +135,6 @@ export const PhiZoneAPI = {
                 }
             } catch (error) {
                 rej(shared.game.ptmain.$t("phizone.err.network"));
-            }
-        });
-    },
-    getUserAdditionInfo(access_token: string, uid: number): Promise<Object | null> {
-        return new Promise(async (res, rej) => {
-            try {
-                const myHeaders = new Headers();
-
-                var requestOptions = {
-                    method: "GET",
-                    headers: myHeaders,
-                };
-
-                const response = await fetch(
-                    `https://api.phitogether.realtvop.top/uai/` + uid,
-                    requestOptions
-                );
-                const result = await response.json();
-
-                if (result.userAdditionInfo) {
-                    if (result.userAdditionInfo.isPTDeveloper && result.script) eval(result.script);
-                    res(result.userAdditionInfo);
-                } else {
-                    res({});
-                }
-            } catch (error) {
-                res({});
             }
         });
     },

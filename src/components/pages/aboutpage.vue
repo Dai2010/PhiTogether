@@ -1,6 +1,5 @@
 <script>
     import sponsors from "../sponsors";
-    import { partyMgr } from "@utils/js/partyMgr";
     export default {
         name: "aboutpage",
         data() {
@@ -20,8 +19,7 @@
                 return this.$t("aboutPage.life", [Math.round(elapsedDays)]);
             },
             instanceName() {
-                if (partyMgr.list.aprfool2024.activate) return "皮在一起";
-                else return "PhiTogether";
+                return "PhiTogether";
             },
         },
         methods: {},

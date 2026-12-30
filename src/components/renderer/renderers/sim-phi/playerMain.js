@@ -79,10 +79,10 @@ export const simphiPlayer = {
         }
 
         if (ptSettings.resourcesType) {
-            if (ptSettings.resourcesType === "pt-custom")
-                loadRes(ptSettings["customResourceLink"], false, true);
-            else if (ptSettings.resourcesType.startsWith("together-pack"))
+            if (ptSettings.resourcesType.startsWith("together-pack"))
                 loadRes(`/src/respack/${ptSettings.resourcesType}`, false, true);
+            else if (ptSettings.resourcesType !== "prpr-custom")
+                loadRes(`/src/respack/together-pack-1`, false, true);
         }
 
         await Promise.all(

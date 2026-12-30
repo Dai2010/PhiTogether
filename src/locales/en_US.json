@@ -159,7 +159,8 @@
             "local": "Local",
             "favourites": "Fav-ed",
             "pz": "&nbsp;PhiZone&nbsp;",
-            "pt": "PT Com."
+            "pt": "PT Com.",
+            "phira": "Phira Com."
         },
         "search": "Search by name",
         "import": "Import",

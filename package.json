@@ -2,7 +2,14 @@
     "name": "phitogether",
     "private": true,
     "version": "2.2.10-fix4",
+    "description": "基于 Phigros 玩法的本地音游客户端，集成 Phira 谱面库与 PhiZone 账号服务。",
+    "author": {
+        "name": "Dai2010",
+        "email": "207497529+Dai2010@users.noreply.github.com"
+    },
+    "desktopName": "phitogether.desktop",
     "type": "module",
+    "main": "electron/main.cjs",
     "scripts": {
         "dev": "vite --port 1145",
         "build": "vite build && node ./script/build.js",
@@ -10,6 +17,10 @@
         "build4dev2pub": "node ./script/build4dev2pub.js && vite build",
         "build4cap": "pnpm build && npx cap sync",
         "preview": "vite preview",
+        "electron:start": "electron .",
+        "electron:build:linux": "pnpm build && electron-builder --linux",
+        "electron:build:win": "pnpm build && electron-builder --win",
+        "android:build": "pnpm build && npx cap sync android && cd android && ./gradlew assembleDebug",
         "pret": "prettier --check .",
         "pret:fix": "prettier --write ."
     },
@@ -33,6 +44,8 @@
         "@capacitor/cli": "^6.2.0",
         "@vitejs/plugin-vue": "^5.2.1",
         "@vitejs/plugin-vue-jsx": "^4.1.1",
+        "electron": "45.8.3",
+        "electron-builder": "26.18.0",
         "prettier": "3.4.2",
         "vite": "^6.1.0"
     },

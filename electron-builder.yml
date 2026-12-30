@@ -1,0 +1,53 @@
+appId: fun.phitogether.desktop
+productName: PhiTogether
+copyright: Copyright © Team PhiTogether
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**/*
+  - electron/**/*
+  - build/icon.png
+  - package.json
+
+asar: true
+electronLanguages:
+  - zh-CN
+  - en-US
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Game
+  icon: build/icon.png
+  executableName: phitogether
+  syncDesktopName: true
+  synopsis: Local rhythm game based on Phigros gameplay
+  description: >-
+    PhiTogether is a local rhythm game client based on Phigros gameplay, with
+    the Phira chart library and PhiZone account services integrated.
+
+appImage:
+  artifactName: PhiTogether-${version}-linux-${arch}.${ext}
+
+deb:
+  artifactName: PhiTogether-${version}-linux-${arch}.${ext}
+
+win:
+  target:
+    - nsis
+    - portable
+  icon: build/icon.png
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  artifactName: PhiTogether-${version}-win-setup-${arch}.${ext}
+
+portable:
+  artifactName: PhiTogether-${version}-win-portable-${arch}.${ext}

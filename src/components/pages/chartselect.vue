@@ -1,9 +1,9 @@
 <script>
     import shared from "@utils/js/shared.js";
     import { audio } from "@utils/js/aup";
-    import { partyMgr } from "@utils/js/partyMgr";
     import ptdb from "@components/ptdb";
     import { PhiZoneAPI as phizoneApi } from "@community/phizone";
+    import { fetchPhiraCharts, phiraChartToSong } from "@components/phira/api";
     import ploading from "@utils/js/ploading.js";
     export default {
         name: "chartSelect",
@@ -15,14 +15,12 @@
                     illustrator: "",
                 },
                 chartList: {},
-                chapterList: [],
                 beforeSearch: [],
                 beforePagination: [],
                 page: 1,
                 toPage: null,
                 showMoreSearchQueryInput: false,
                 selectChoice: "local",
-                selectChapter: "",
                 forceOffline: false,
                 selectedSongData: null,
                 selectedPlayingSettings: {
@@ -52,24 +50,26 @@
             canPrev() {
                 if (["pz", "favorite"].includes(this.selectChoice))
                     return this.chartList.hasPrevious;
+                if (this.selectChoice === "phira") return this.page > 1;
                 else if (["local", "custom"].includes(this.selectChoice)) return this.page - 1 > 0;
             },
             canNext() {
                 if (["pz", "favorite"].includes(this.selectChoice)) return this.chartList.hasNext;
+                if (this.selectChoice === "phira") return this.page < this.pageAll;
                 else if (["local", "custom"].includes(this.selectChoice))
                     return this.page + 1 <= this.pageAll;
             },
             pzResUrlGlobal() {
                 "res.phizone.cn";
             },
-            customChartServer() {
-                if (shared.game.ptmain.gameConfig.customChartServer === "chart.phitogether.fun")
-                    return "ptc.realtvop.top";
-                return shared.game.ptmain.gameConfig.customChartServer;
-            },
             pageAll() {
                 try {
-                    if (["pz", "favorite"].includes(this.selectChoice)) {
+                    if (this.selectChoice === "phira") {
+                        const count = this.chartList.total;
+                        if (count) {
+                            return Math.ceil(count / (this.chartList.perPage || 30));
+                        } else return 1;
+                    } else if (["pz", "favorite"].includes(this.selectChoice)) {
                         const count = this.chartList.total;
                         if (count) {
                             return Math.ceil(count / 32);
@@ -118,13 +118,9 @@
                             res((this.chartList.results[indexOfSelectedChart].charts = null))
                         );
                     if (this.selectChoice === "favorite") return this.loadFavouriteSongs();
+                    if (this.selectChoice === "phira") return Promise.resolve();
                     return (() => {
                         if (this.selectChoice === "local") return this.loadOffline();
-                        if (this.selectChoice === "custom")
-                            return this.loadPage(
-                                this.chapterList[this.selectChapter].songsListUrls[0],
-                                true
-                            );
                     })().then(() => {
                         this.page = page;
                         this.updatePagination();
@@ -200,7 +196,9 @@
                     );
                     return;
                 }
-                if (["pz", "favorite"].includes(this.selectChoice)) {
+                if (this.selectChoice === "phira") {
+                    this.loadPagePhira(i);
+                } else if (["pz", "favorite"].includes(this.selectChoice)) {
                     this.loadPagePZv2(i);
                 } else if (["local", "custom"].includes(this.selectChoice)) {
                     this.page = i;
@@ -208,7 +206,8 @@
                 }
             },
             loadPrevPage() {
-                if (["pz", "favorite"].includes(this.selectChoice))
+                if (this.selectChoice === "phira") this.loadPagePhira(this.page - 1);
+                else if (["pz", "favorite"].includes(this.selectChoice))
                     this.loadPagePZv2(this.page - 1);
                 else if (["local", "custom"].includes(this.selectChoice)) {
                     this.page = this.page - 1;
@@ -216,7 +215,8 @@
                 }
             },
             loadNextPage() {
-                if (["pz", "favorite"].includes(this.selectChoice))
+                if (this.selectChoice === "phira") this.loadPagePhira(this.page + 1);
+                else if (["pz", "favorite"].includes(this.selectChoice))
                     this.loadPagePZv2(this.page + 1);
                 else if (["local", "custom"].includes(this.selectChoice)) {
                     this.page = this.page + 1;
@@ -315,10 +315,11 @@
                     });
             },
             doSearch() {
-                if (partyMgr.list.aprfool2024.hook(this.search, this.loadChart)) return;
-                if (this.selectChoice === "pz") {
+                if (this.selectChoice === "phira") {
+                    this.loadPagePhira(1, true, this.search.name);
+                } else if (this.selectChoice === "pz") {
                     this.loadPagePZv2(1, true, this.search.name);
-                } else if (["local", "custom"].includes(this.selectChoice)) {
+                } else if (this.selectChoice === "local") {
                     this.beforePagination = this.beforeSearch.filter(x => {
                         return (
                             x.name.toLowerCase().includes(this.search.name.toLowerCase()) &&
@@ -330,37 +331,12 @@
                     });
                     this.page = 1;
                     this.updatePagination();
-                } else if (["custom", "favorite"].includes(this.selectChoice)) {
+                } else if (this.selectChoice === "favorite") {
                     if (!this.chartList.resultsbak)
                         this.chartList.resultsbak = this.chartList.results;
                     this.chartList.results = this.chartList.resultsbak.filter(i =>
                         i.name.toLowerCase().includes(this.search.name.toLowerCase())
                     );
-                }
-            },
-            async loadPage(url, renew = false) {
-                ploading.l(this.$t("chartSelect.loadingChartList"));
-                if (renew) this.page = 1;
-                try {
-                    const chartList = await (await fetch(url)).json();
-                    // if (this.selectChoice === "custom")
-                    //     chartList.results.forEach(
-                    //         (item) => (item.id = `${this.customChartServer}|$|${item.id}`)
-                    //     );
-                    if (this.chartList.previous && url == this.chartList.previous) this.page--;
-                    if (this.chartList.next && url == this.chartList.next) this.page++;
-                    if (this.toPage) (this.page = this.toPage), (this.toPage = null);
-                    // this.chartList = chartList;
-                    chartList.results.reverse(); // 从新到旧
-                    this.beforeSearch = chartList.results;
-                    this.beforePagination = this.beforeSearch;
-                    this.updatePagination();
-                    document.querySelector("#app").scrollTop = 0;
-                    ploading.r();
-                } catch {
-                    shared.game.msgHandler.sendMessage(this.$t("chartSelect.loadFailed"), "error"),
-                        ploading.r();
-                    return;
                 }
             },
             async loadPagePZv2(page, renew = false, search) {
@@ -378,26 +354,22 @@
                     return;
                 }
             },
-            async loadChapters(url) {
-                ploading.l(this.$t("chartSelect.loadingChapterList"));
+            async loadPagePhira(page, renew = false, search) {
+                ploading.l(this.$t("chartSelect.loadingChartList"));
+                if (renew) this.page = page = 1;
                 try {
-                    const chapterList = await (
-                        await fetch(
-                            url.replace(
-                                /https?:\/\/api.phi.zone/,
-                                "https://proxy.phitogether.fun/phizoneApi"
-                            )
-                        )
-                    ).json();
-                    this.chapterList = chapterList;
+                    const chartList = await fetchPhiraCharts({ page, search: search || "" });
+                    this.page = page;
+                    this.chartList = {
+                        total: chartList.count,
+                        perPage: chartList.perPage,
+                        results: chartList.results.map(phiraChartToSong),
+                    };
                     document.querySelector("#app").scrollTop = 0;
-                    this.selectChapter = 0;
-                    this.loadPage(this.chapterList[0].songsListUrls[0], true);
                     ploading.r();
                 } catch {
-                    shared.game.msgHandler.sendMessage(this.$t("chartSelect.loadFailed"), "error"),
-                        ploading.r();
-                    return;
+                    shared.game.msgHandler.sendMessage(this.$t("chartSelect.loadFailed"), "error");
+                    ploading.r();
                 }
             },
             toggleInput() {
@@ -523,7 +495,6 @@
                 chart.selected = true;
             },
             async loadChart(ct) {
-                if (partyMgr.list.aprfool2024.hookCheckRT(ct.id)) return;
                 const localCharts = {
                     "c9e42da0-2149-4037-98be-e50070be9ad6": {
                         type: "pgm",
@@ -550,41 +521,27 @@
                 if (this.previewAbortController)
                     this.previewAbortController.abort(), (this.previewAbortController = null);
                 this.ct = ct;
-                if (shared.game.ptmain.gameMode === "multi") {
-                    if (
-                        shared.game.multiInstance.owner &&
-                        shared.game.multiInstance.room.stage === 1
-                    ) {
-                        audio.stop();
-                        this.multiSyncChart();
-                        return;
-                    } else return;
-                }
-                if (shared.game.ptmain.gameMode !== "multi") {
-                    shared.game.ptmain.playConfig = JSON.parse(
-                        JSON.stringify(this.selectedPlayingSettings)
-                    );
-                    if (
-                        this.selectedPlayingSettings.previewMode ||
-                        this.selectedPlayingSettings.adjustOffset
-                    ) {
-                        shared.game.ptmain.playConfig.practiseMode = true;
-                        shared.game.ptmain.playConfig.mode = "preview";
-                    } else shared.game.ptmain.playConfig.mode = "play";
-                } else shared.game.ptmain.playConfig = {};
+                shared.game.ptmain.playConfig = JSON.parse(
+                    JSON.stringify(this.selectedPlayingSettings)
+                );
+                if (
+                    this.selectedPlayingSettings.previewMode ||
+                    this.selectedPlayingSettings.adjustOffset
+                ) {
+                    shared.game.ptmain.playConfig.practiseMode = true;
+                    shared.game.ptmain.playConfig.mode = "preview";
+                } else shared.game.ptmain.playConfig.mode = "play";
                 ploading.l(this.$t("chartSelect.loadingChart"), "loadChart");
                 shared.game.ptmain.loadChart(this.selectedSongData, ct, this.chartLoaded);
             },
             chartLoaded(songInfo, chartInfo) {
                 if (this.$route.path !== "/chartSelect") return;
-                if (shared.game.ptmain.gameMode !== "multi") {
-                    this.toSyncOrPlay = 1;
-                    ploading.r("loadChart");
-                    audio.stop();
-                    if (this.selectedSongData.unlockVideo)
-                        this.showUnlockVideo().then(this.playChart);
-                    else this.playChart();
-                }
+                this.toSyncOrPlay = 1;
+                ploading.r("loadChart");
+                audio.stop();
+                if (this.selectedSongData.unlockVideo)
+                    this.showUnlockVideo().then(this.playChart);
+                else this.playChart();
             },
             async playChart() {
                 shared.game.ptmain.playChart();
@@ -629,23 +586,6 @@
                         this.$t("chartSelect.favourites.addedSuccessfully", [
                             this.selectedSongData.name,
                         ])
-                    );
-                }
-            },
-            async multiSyncChart() {
-                try {
-                    ploading.l(this.$t("chartSelect.multiSyncChart.sync"), "syncChart");
-                    await shared.game.multiInstance.syncChart(
-                        this.selectedSongData,
-                        this.ct,
-                        this.selectedPlayingSettings.speed
-                    );
-                    this.toSyncOrPlay = 3;
-                } catch (e) {
-                    ploading.r("syncChart");
-                    shared.game.msgHandler.sendMessage(
-                        this.$t("chartSelect.multiSyncChart.failed"),
-                        "error"
                     );
                 }
             },
@@ -704,10 +644,9 @@
                 handler(newVal, oldVal) {
                     if (oldVal === "empty") this.selectChoice = oldVal;
                     if (newVal === "pz") this.loadPagePZv2(1, true);
+                    else if (newVal === "phira") this.loadPagePhira(1, true);
                     else if (newVal === "local") this.loadOffline();
                     else if (newVal === "favorite") this.loadFavouriteSongs();
-                    else if (newVal === "custom")
-                        this.loadChapters(`https://${this.customChartServer}/chapters.json`);
                     else if (newVal === "empty") this.chartList = [];
                     this.selectedSongData = null;
                     this.scrolledTop = 0;
@@ -715,13 +654,6 @@
                     this.showBlank = false;
                     audio.stop();
                     this.search.name = "";
-                },
-            },
-            selectChapter: {
-                handler(newVal, oldVal) {
-                    this.loadPage(this.chapterList[newVal].songsListUrls[0], true);
-                    this.selectedSongData = null;
-                    audio.stop();
                 },
             },
             favouriteSongs: {
@@ -787,29 +719,12 @@
                     <br />
                     <input
                         type="radio"
-                        id="sc3"
+                        id="sc4"
                         name="selectChoice"
                         v-model="selectChoice"
-                        value="custom"
+                        value="phira"
                     />
-                    <label
-                        for="sc3"
-                        v-if="selectChoice != 'custom' || chapterList.length == 1"
-                        v-html="$t('chartSelect.songSource.pt')"
-                    ></label>
-                    <select
-                        id="sc3.5"
-                        v-model="selectChapter"
-                        v-else
-                        style="height: 5.5vh; width: 9vw; background: #fff; margin-top: -1vh"
-                    >
-                        <option
-                            v-for="chapter in chapterList"
-                            :value="chapterList.indexOf(chapter)"
-                        >
-                            {{ chapter.name["zh-cn"] }}
-                        </option>
-                    </select>
+                    <label for="sc4" v-html="$t('chartSelect.songSource.phira')"></label>
                 </div>
             </div>
         </div>
@@ -1345,10 +1260,12 @@
         color: #000000;
         border: none;
         border-radius: 10px;
-        font-size: 1.5vw;
-        padding: min(4.5vh, 25px) 1.5vw;
+        font-size: clamp(14px, 1.35vw, 22px);
+        padding: min(4.5vh, 25px) 1vw;
         line-height: 0;
         margin-top: -1vh;
+        white-space: nowrap;
+        text-align: center;
     }
 
     .songsSourceSelect div input:checked ~ label {

@@ -16,11 +16,12 @@
         <link rel="stylesheet" href="/src/components/background/background.css" />
         <meta
             name="description"
-            content="PhiTogether: 将多人游戏与Phigros玩法结合起来！集成PhiZone且拥有自有社区谱面。Bringing multiplayer to Phigros gameplay! An rhythm game with PhiZone intergrated and its own chart library."
+            content="PhiTogether: 基于 Phigros 玩法的本地音游客户端，集成 Phira 谱面库与 PhiZone 账号服务。"
         />
         <meta name="keyword" content="PhiTogether, PhiZone" />
         <meta name="author" content="Team PhiTogether" />
         <script src="/src/utils/js/wasm_exec.js" type="module"></script>
+        <script src="/lib/jszip.js"></script>
         <script>
             function setBgScale() {
                 document.getElementsByClassName("background").width =
@@ -53,7 +54,6 @@
             import packageConfig from "./package.json";
             document.title += ` ${(window.spec.thisVersion = packageConfig.version)}`;
         </script>
-        <script src="https://www.googletagmanager.com/gtag/js?id=G-NVFVE35LMW"></script>
         <script defer src="/src/global.js" type="module"></script>
         <script
             defer
@@ -62,16 +62,6 @@
         ></script>
         <script defer src="/src/components/background/index.js" type="module"></script>
         <link rel="apple-touch-icon" href="/src/core/lg512y512.png" />
-        <script>
-            if (window.gtagLoaded) {
-                window.dataLayer = window.dataLayer || [];
-                function gtag() {
-                    dataLayer.push(arguments);
-                }
-                gtag("js", new Date());
-                gtag("config", "G-NVFVE35LMW");
-            }
-        </script>
         <script defer>
             setTimeout(() => {
                 window.scrollTo({ top: 0 });
@@ -83,7 +73,6 @@
         <div class="main" style="text-align: center">
             <div id="forEruda"></div>
             <div class="background" onload="getBgScale()"></div>
-            <div id="multiplayer" v-cloak></div>
             <div id="app" v-cloak style="display: none">
                 <canvas id="backgroundCanvas" class="backgroundCanvas"></canvas>
                 <canvas
@@ -451,26 +440,6 @@
                                             {{ $t("settings.settings.display.enableFR") }}
                                         </label>
                                     </div>
-                                    <div>
-                                        <input
-                                            type="checkbox"
-                                            id="JITSOpen"
-                                            v-model="gameConfig.JITSOpen"
-                                        />
-                                        <label for="JITSOpen">
-                                            {{ $t("settings.settings.display.JITSOpen") }}
-                                        </label>
-                                    </div>
-                                    <div>
-                                        <input
-                                            type="checkbox"
-                                            id="enhanceRankVis"
-                                            v-model="gameConfig.enhanceRankVis"
-                                        />
-                                        <label for="enhanceRankVis">
-                                            {{ $t("settings.settings.display.enhanceRankVis") }}
-                                        </label>
-                                    </div>
                                     <br />
                                     <div>
                                         <input
@@ -748,11 +717,6 @@
                                                 $t("settings.settings.resources.resourceTypes.prprCustom")
                                                 }}
                                             </option>
-                                            <option value="pt-custom">
-                                                {{
-                                                $t("settings.settings.resources.resourceTypes.PTCustom")
-                                                }}
-                                            </option>
                                         </select>
                                     </div>
                                     <div v-if="gameConfig.resourcesType==='prpr-custom'">
@@ -782,26 +746,6 @@
                                         @click="uploadCustomRespack"
                                         v-if="gameConfig.resourcesType==='prpr-custom'"
                                         :value='$t("settings.settings.resources.uploadCustomRespack")'
-                                    />
-                                    <input
-                                        type="button"
-                                        onclick='shared.game.msgHandler.info(shared.game.ptmain.$t("settings.settings.resources.ptTutorialMessage"), shared.game.ptmain.$t("settings.settings.resources.ptTutorialTitle"))'
-                                        v-if="gameConfig.resourcesType==='pt-custom'"
-                                        :value='$t("settings.settings.resources.ptTutorial")'
-                                    />
-                                    <input
-                                        id="customResourceLink"
-                                        class="input textInput"
-                                        style="width: 15em"
-                                        :placeholder='$t("settings.settings.resources.customResourceLinkPlaceholder")'
-                                        :style="{display: gameConfig.resourcesType==='pt-custom'?'inline-block':'none'}"
-                                        v-model="gameConfig.customResourceLink"
-                                    />
-                                    <input
-                                        type="button"
-                                        @click="loadCustomRes"
-                                        v-if="gameConfig.resourcesType==='pt-custom'"
-                                        :value='$t("settings.settings.resources.loadResButton")'
                                     />
                                     <br />
                                     <input
@@ -945,58 +889,6 @@
                                     </div>
                                     <br />
                                 </div>
-                                <br />
-                                <div
-                                    v-if="gameConfig.account.userBasicInfo && gameConfig.account.userBasicInfo.isPTDeveloper"
-                                    style="display: block"
-                                >
-                                    <span
-                                        style="
-                                            font-size: xx-large;
-                                            font-weight: bold;
-                                            color: darkslategray;
-                                            margin: auto;
-                                        "
-                                    >
-                                        Internal
-                                    </span>
-                                    <br />
-                                    <input
-                                        type="checkbox"
-                                        id="autoplay"
-                                        v-model="gameConfig.autoplay"
-                                    />
-                                    <label for="autoplay">Autoplay</label>
-                                    <input
-                                        type="checkbox"
-                                        id="competeMode"
-                                        v-model="gameConfig.competeMode"
-                                    />
-                                    <label for="competeMode">CM</label>
-                                    <input
-                                        type="checkbox"
-                                        id="allowNonFullscreen"
-                                        v-model="gameConfig.allowNonFullscreen"
-                                    />
-                                    <label for="allowNonFullscreen">AnF</label>
-                                    <br />
-                                    <input
-                                        id="customChartServer"
-                                        class="input textInput"
-                                        style="width: 15em"
-                                        placeholder="Input custom chart lib url"
-                                        v-model="gameConfig.customChartServer"
-                                    />
-                                    <div class="disabled-when-playing textInput">
-                                        {{ $t("settings.mpServerURL") }}{{ $t("info.colon") }}
-                                        <input
-                                            id="mpcenterurl"
-                                            class="input textInput"
-                                            style="width: 8em"
-                                            v-model="gameConfig.mpServerURL"
-                                        />
-                                    </div>
-                                </div>
                             </div>
                         </div>
                         <div id="flag" style="margin: auto; display: none">
@@ -1082,8 +974,10 @@
         </noscript>
         <script>
             if (
-                spec.isPhiTogetherApp ||
-                [80, 443, 1443, "1443", "", "1145"].includes(location.port)
+                "serviceWorker" in navigator &&
+                /^https?:$/.test(location.protocol) &&
+                (spec.isPhiTogetherApp ||
+                    [80, 443, 1443, "1443", "", "1145"].includes(location.port))
             )
                 navigator.serviceWorker.register("/sw.v2.1.js", { scope: "/" }).then(
                     registration => {

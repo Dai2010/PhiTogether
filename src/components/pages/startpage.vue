@@ -1,8 +1,5 @@
 <script>
     import shared from "@utils/js/shared";
-    import { partyMgr } from "@utils/js/partyMgr";
-    import { PhiZoneAPI as phizoneApi } from "@community/phizone";
-    import ploading from "@utils/js/ploading.js";
     export default {
         name: "startPage",
         data() {
@@ -33,18 +30,12 @@
             userColor() {
                 return shared.game.ptmain.userColor;
             },
-            mpMaintainanceStatus() {
-                return JSON.parse(import.meta.env.VITE_MP_MAINTAINANCE);
-            },
             lastLogin() {
                 return shared.game.ptmain.gameConfig.account.userBasicInfo
                     ? new Date(
                           shared.game.ptmain.gameConfig.account.userBasicInfo.dateLastLoggedIn
                       ).format("Y-m-d H:i:s")
                     : "";
-            },
-            isAprFl() {
-                return partyMgr.list.aprfool2024.activate;
             },
         },
         methods: {
@@ -125,79 +116,6 @@
                         );
                 }
                 this.to({ path: "/chartSelect" });
-            },
-            async multiGame() {
-                if (this.checkIfCantPlay()) return;
-                if (!shared.game.ptmain.gameConfig.mpServerURL) {
-                    shared.game.msgHandler.failure(this.$t("startPage.mpMaintainanceNotice"));
-                    return;
-                }
-                if (!navigator.onLine) {
-                    shared.game.msgHandler.failure(this.$t("startPage.offlineMPNotice"));
-                    return;
-                }
-                if (shared.game.ptmain.noAccountMode) {
-                    shared.game.msgHandler.failure(this.$t("startPage.noaccountmodeMPNotice"));
-                    if (!this.loginInfo) this.to({ path: "/login" });
-                    else this.reLogin();
-                    return;
-                }
-                try {
-                    ploading.l(this.$t("startPage.loadingUserConfig"), "multiGetJudg");
-                    const current = await phizoneApi.getSpecConfiguration(
-                        shared.game.ptmain.gameConfig.account.tokenInfo.access_token,
-                        shared.game.ptmain.gameConfig.account.defaultConfigID
-                    );
-                    ploading.r("multiGetJudg");
-                    if (current.goodJudgment != 160 || current.perfectJudgment != 80) {
-                        shared.game.msgHandler.failure(this.$t("startPage.judgeRangeMPNotice"));
-                        return;
-                    }
-                    if (shared.game.ptmain.gameConfig.fullScreenJudge) {
-                        shared.game.msgHandler.failure(
-                            this.$t("startPage.fullscreenjudgeMPNotice")
-                        );
-                        return;
-                    }
-                } catch {
-                    ploading.r("multiGetJudg");
-                    shared.game.msgHandler.sendMessage(
-                        this.$t("startPage.errLoadingUserConfig"),
-                        "error"
-                    );
-                    return;
-                }
-                if (localStorage.lastMultiInfo) {
-                    if (await shared.game.msgHandler.confirm(this.$t("startPage.restoreMP"))) {
-                        const lastMultiInfo = JSON.parse(localStorage.lastMultiInfo);
-                        try {
-                            ploading.l(this.$t("startPage.recoverMP"), "recoverMulti");
-                            const resp = await fetch(
-                                `${shared.game.ptmain.gameConfig.mpServerURL}/api/multi/requestRoom/${lastMultiInfo.room.id}?v=${spec.thisVersion}`
-                            );
-                            const result = await resp.json();
-                            if (result.code === -2) {
-                                ploading.r("recoverMulti");
-                                await shared.game.msgHandler.warning(
-                                    this.$t("startPage.recoverMPFailed")
-                                );
-                                localStorage.removeItem("lastMultiInfo");
-                                return;
-                            } else {
-                                shared.game.multiInstance.recoverMulti(lastMultiInfo);
-                            }
-                        } catch {
-                            ploading.r("recoverMulti");
-                            shared.game.msgHandler.warning(
-                                this.$t("startPage.recoverMPNetProblem")
-                            );
-                        }
-                        return;
-                    } else {
-                        localStorage.removeItem("lastMultiInfo");
-                    }
-                }
-                this.to({ path: "/multiIndex" });
             },
             reLogin() {
                 shared.game.ptmain.pzRefreshLogin();
@@ -312,15 +230,6 @@
                     @click="singleGame()"
                 />
             </div>
-            <div class="startPageRow">
-                <input
-                    class="blur startBtn btn-smooth"
-                    :class="{ forbidden: mpMaintainanceStatus }"
-                    type="button"
-                    :value="isAprFl ? '上车' : $t('startPage.multiGame')"
-                    @click="multiGame()"
-                />
-            </div>
             <div class="startPageRow startPageRow2">
                 <input
                     class="blur startBtn btn-smooth"
@@ -354,10 +263,6 @@
             </select></div> -->
             <a @click="to('/aboutPage')">
                 <b>{{ $t("startPage.about") }}</b>
-            </a>
-            &nbsp;|&nbsp;
-            <a href="https://status.phitogether.fun" target="_blank">
-                <b>{{ $t("startPage.serviceStatus") }}</b>
             </a>
             &nbsp;|&nbsp;
             <a @click="to('/changelogs')">

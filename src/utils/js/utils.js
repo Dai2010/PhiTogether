@@ -390,14 +390,6 @@ window.Math.standardDeviation = arr =>
 
 const html = e => e[0];
 
-window.dataLayer = window.dataLayer || [];
-function gtag() {
-    dataLayer.push(arguments);
-}
-gtag("js", new Date());
-gtag("config", "G-NVFVE35LMW");
-window.gtagLoaded = true;
-
 window.Utils = Utils;
 window.parseURL = parseURL;
 window.getQueryObject = getQueryObject;

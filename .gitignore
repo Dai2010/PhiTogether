@@ -11,6 +11,7 @@ node_modules
 node_modules.nosync
 dist
 dist-ssr
+release
 *.local
 
 # Editor directories and files
