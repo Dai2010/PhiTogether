@@ -537,6 +537,23 @@
       }
     },
     "settings": {
+      "catalog": {
+        "title": "谱面库",
+        "lastUpdated": "最近更新",
+        "never": "从未更新",
+        "updateButton": "更新谱面",
+        "updating": "正在更新谱面",
+        "updated": "谱面库已更新",
+        "partialUpdated": "谱面库已更新，以下来源失败：{0}",
+        "updateFailed": "谱面库更新失败",
+        "autoUpdate": "自动更新",
+        "autoUpdateOptions": {
+          "off": "关闭",
+          "daily": "每天",
+          "weekly": "每周",
+          "monthly": "每月"
+        }
+      },
       "display": {
         "title": "显示",
         "showAcc": "显示Acc",

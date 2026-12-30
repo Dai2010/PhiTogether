@@ -104,6 +104,7 @@ function parseGameConfig(gameConfig: GameConfig): ParsedGameConfig {
             autoplay: false,
             competeMode: false,
             customChartServer: "",
+            chartCatalogAutoUpdate: "off",
             fullScreenJudge: false,
             stopWhenNoLife: false,
             useSeparateOffscreenCanvas: false,

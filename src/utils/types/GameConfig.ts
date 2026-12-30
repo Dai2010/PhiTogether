@@ -40,6 +40,7 @@ export interface GameConfig {
     autoplay: boolean;
     competeMode: boolean;
     customChartServer: string;
+    chartCatalogAutoUpdate: string;
     fullScreenJudge: boolean;
     stopWhenNoLife: boolean;
     useSeparateOffscreenCanvas: boolean;
@@ -100,6 +101,7 @@ export const defaultGameConfig = {
     autoplay: false,
     competeMode: false,
     customChartServer: "ptc.realtvop.top",
+    chartCatalogAutoUpdate: "off",
     fullScreenJudge: false,
     stopWhenNoLife: false,
     useSeparateOffscreenCanvas: false,

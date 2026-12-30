@@ -4,6 +4,7 @@
     import ptdb from "@components/ptdb";
     import { PhiZoneAPI as phizoneApi } from "@community/phizone";
     import { fetchPhiraCharts, phiraChartToSong } from "@components/phira/api";
+    import { loadCatalog, fetchPTCatalog } from "@components/catalog";
     import ploading from "@utils/js/ploading.js";
     export default {
         name: "chartSelect",
@@ -121,6 +122,7 @@
                     if (this.selectChoice === "phira") return Promise.resolve();
                     return (() => {
                         if (this.selectChoice === "local") return this.loadOffline();
+                        if (this.selectChoice === "custom") return this.loadPT();
                     })().then(() => {
                         this.page = page;
                         this.updatePagination();
@@ -319,12 +321,16 @@
                     this.loadPagePhira(1, true, this.search.name);
                 } else if (this.selectChoice === "pz") {
                     this.loadPagePZv2(1, true, this.search.name);
-                } else if (this.selectChoice === "local") {
+                } else if (["local", "custom"].includes(this.selectChoice)) {
                     this.beforePagination = this.beforeSearch.filter(x => {
                         return (
-                            x.name.toLowerCase().includes(this.search.name.toLowerCase()) &&
-                            x.composer.toLowerCase().includes(this.search.composer.toLowerCase()) &&
-                            x.illustrator
+                            (x.name || "")
+                                .toLowerCase()
+                                .includes(this.search.name.toLowerCase()) &&
+                            (x.composer || "")
+                                .toLowerCase()
+                                .includes(this.search.composer.toLowerCase()) &&
+                            (x.illustrator || "")
                                 .toLowerCase()
                                 .includes(this.search.illustrator.toLowerCase())
                         );
@@ -343,6 +349,31 @@
                 ploading.l(this.$t("chartSelect.loadingChartList"));
                 if (renew) this.page = page = 1;
                 try {
+                    const catalog = await loadCatalog();
+                    const cachedSongs = catalog?.pz?.songs;
+                    if (cachedSongs && cachedSongs.length) {
+                        const q = (search || "").trim().toLowerCase();
+                        const filtered = q
+                            ? cachedSongs.filter(
+                                  s =>
+                                      (s.name || "").toLowerCase().includes(q) ||
+                                      (s.composer || "").toLowerCase().includes(q)
+                              )
+                            : cachedSongs;
+                        const perPage = 32;
+                        const total = filtered.length;
+                        this.page = page;
+                        this.chartList = {
+                            total,
+                            perPage,
+                            hasPrevious: page > 1,
+                            hasNext: page * perPage < total,
+                            results: filtered.slice((page - 1) * perPage, page * perPage),
+                        };
+                        document.querySelector("#app").scrollTop = 0;
+                        ploading.r();
+                        return;
+                    }
                     const chartList = await phizoneApi.getAllSongsAndChartsAsv1(page, search);
                     this.page = page;
                     this.chartList = chartList;
@@ -358,6 +389,29 @@
                 ploading.l(this.$t("chartSelect.loadingChartList"));
                 if (renew) this.page = page = 1;
                 try {
+                    const catalog = await loadCatalog();
+                    const cachedSongs = catalog?.phira?.songs;
+                    if (cachedSongs && cachedSongs.length) {
+                        const q = (search || "").trim().toLowerCase();
+                        const filtered = q
+                            ? cachedSongs.filter(s => {
+                                  if ((s.name || "").toLowerCase().includes(q)) return true;
+                                  if ((s.composer || "").toLowerCase().includes(q)) return true;
+                                  const chart = s.charts && s.charts[0];
+                                  return chart && (chart.charter || "").toLowerCase().includes(q);
+                              })
+                            : cachedSongs;
+                        const perPage = 30;
+                        this.page = page;
+                        this.chartList = {
+                            total: filtered.length,
+                            perPage,
+                            results: filtered.slice((page - 1) * perPage, page * perPage),
+                        };
+                        document.querySelector("#app").scrollTop = 0;
+                        ploading.r();
+                        return;
+                    }
                     const chartList = await fetchPhiraCharts({ page, search: search || "" });
                     this.page = page;
                     this.chartList = {
@@ -365,6 +419,26 @@
                         perPage: chartList.perPage,
                         results: chartList.results.map(phiraChartToSong),
                     };
+                    document.querySelector("#app").scrollTop = 0;
+                    ploading.r();
+                } catch {
+                    shared.game.msgHandler.sendMessage(this.$t("chartSelect.loadFailed"), "error");
+                    ploading.r();
+                }
+            },
+            async loadPT() {
+                ploading.l(this.$t("chartSelect.loadingChartList"));
+                try {
+                    const catalog = await loadCatalog();
+                    const cachedSongs = catalog?.pt?.songs;
+                    const songs =
+                        cachedSongs && cachedSongs.length
+                            ? cachedSongs
+                            : await fetchPTCatalog();
+                    this.beforeSearch = songs;
+                    this.beforePagination = songs;
+                    this.page = 1;
+                    this.updatePagination();
                     document.querySelector("#app").scrollTop = 0;
                     ploading.r();
                 } catch {
@@ -645,6 +719,7 @@
                     if (oldVal === "empty") this.selectChoice = oldVal;
                     if (newVal === "pz") this.loadPagePZv2(1, true);
                     else if (newVal === "phira") this.loadPagePhira(1, true);
+                    else if (newVal === "custom") this.loadPT();
                     else if (newVal === "local") this.loadOffline();
                     else if (newVal === "favorite") this.loadFavouriteSongs();
                     else if (newVal === "empty") this.chartList = [];
@@ -714,6 +789,17 @@
                         value="pz"
                     />
                     <label for="sc0" v-html="$t('chartSelect.songSource.pz')"></label>
+                </div>
+                <div v-if="!this.forceOffline">
+                    <br />
+                    <input
+                        type="radio"
+                        id="sc3"
+                        name="selectChoice"
+                        v-model="selectChoice"
+                        value="custom"
+                    />
+                    <label for="sc3" v-html="$t('chartSelect.songSource.pt')"></label>
                 </div>
                 <div v-if="!this.forceOffline">
                     <br />

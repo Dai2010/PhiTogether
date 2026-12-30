@@ -17,6 +17,7 @@ import { full } from "@utils/js/common.js";
 import { tipsHandler } from "@components/tips";
 import { recordMgr } from "@components/recordMgr/recordMgr.js";
 import { replayMgr } from "@components/recordMgr/replayMgr.js";
+import { getCatalogMeta, syncCatalog } from "@components/catalog";
 import ptdb from "@components/ptdb";
 import "@utils/js/errHandler";
 import { Utils } from "@utils/js/utils";
@@ -252,6 +253,7 @@ const ptAppInstance = createApp({
                 usekwlevelOverbgm: false,
                 resourcesType: "together-pack-1",
                 customChartServer: "ptc.realtvop.top",
+                chartCatalogAutoUpdate: "off",
                 prprRespackID: "",
                 enableFilter: false,
                 enableLife: true,
@@ -284,6 +286,10 @@ const ptAppInstance = createApp({
             prprRespacks: [],
             canplay: !window.spec.antiAdditionEnabled,
             localeValue: localStorage.getItem("ptlocale"),
+            catalogUpdating: false,
+            catalogProgress: "",
+            catalogUpdatedAt: 0,
+            catalogCounts: { pz: 0, pt: 0, phira: 0 },
         };
     },
     mounted() {
@@ -295,6 +301,9 @@ const ptAppInstance = createApp({
               }`;
 
         this.$i18n.locale = this.localeValue;
+        this.refreshCatalogStatus();
+        setTimeout(() => this.checkCatalogAutoUpdate(), 3000);
+        setInterval(() => this.checkCatalogAutoUpdate(), 30 * 60 * 1000);
     },
     computed: {
         aspectRatioComputed() {
@@ -356,6 +365,11 @@ const ptAppInstance = createApp({
                 }
             },
             deep: true,
+        },
+        "gameConfig.chartCatalogAutoUpdate": {
+            handler(newVal) {
+                if (newVal && newVal !== "off") this.checkCatalogAutoUpdate();
+            },
         },
         "gameConfig.prprRespackID": {
             async handler(newVal, oldVal) {
@@ -445,6 +459,77 @@ const ptAppInstance = createApp({
         },
     },
     methods: {
+        async refreshCatalogStatus() {
+            const meta = await getCatalogMeta();
+            if (meta) {
+                this.catalogUpdatedAt = meta.updatedAt;
+                this.catalogCounts = { pz: meta.pz, pt: meta.pt, phira: meta.phira };
+            }
+        },
+        formatCatalogTime(ts) {
+            if (!ts) return "";
+            const locale =
+                this.localeValue === "en_US"
+                    ? "en-US"
+                    : this.localeValue === "zh_TW"
+                      ? "zh-TW"
+                      : "zh-CN";
+            return new Date(ts).toLocaleString(locale, { hour12: false });
+        },
+        async updateChartCatalog(silent = false) {
+            if (this.catalogUpdating) return;
+            this.catalogUpdating = true;
+            this.catalogProgress = "";
+            if (!silent) ploading.l(this.$t("settings.settings.catalog.updating"));
+            try {
+                const result = await syncCatalog((stage, done, total) => {
+                    const progress = total ? `${stage} ${done}/${total}` : stage;
+                    this.catalogProgress = progress;
+                    if (!silent)
+                        ploading.l(`${this.$t("settings.settings.catalog.updating")} ${progress}`);
+                });
+                await this.refreshCatalogStatus();
+                if (!silent) {
+                    if (result.errors && result.errors.length) {
+                        msgHandler.warning(
+                            this.$t("settings.settings.catalog.partialUpdated", [
+                                result.errors.join(" / "),
+                            ])
+                        );
+                    } else {
+                        msgHandler.sendMessage(
+                            this.$t("settings.settings.catalog.updated"),
+                            "success"
+                        );
+                    }
+                }
+            } catch (e) {
+                console.warn("Chart catalog update failed", e);
+                if (!silent)
+                    msgHandler.sendMessage(
+                        this.$t("settings.settings.catalog.updateFailed"),
+                        "error"
+                    );
+            } finally {
+                this.catalogUpdating = false;
+                this.catalogProgress = "";
+                if (!silent) ploading.r();
+            }
+        },
+        async checkCatalogAutoUpdate() {
+            const mode = this.gameConfig.chartCatalogAutoUpdate;
+            if (!mode || mode === "off" || !navigator.onLine) return;
+            const intervals = {
+                daily: 86400000,
+                weekly: 604800000,
+                monthly: 2592000000,
+            };
+            const interval = intervals[mode];
+            if (!interval) return;
+            const meta = await getCatalogMeta();
+            if (meta && Date.now() - meta.updatedAt < interval) return;
+            await this.updateChartCatalog(true);
+        },
         async removeThisRespack() {
             try {
                 await ptdb.skin.delete(this.gameConfig.prprRespackID);

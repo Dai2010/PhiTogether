@@ -536,6 +536,23 @@
             }
         },
         "settings": {
+            "catalog": {
+                "title": "Chart Library",
+                "lastUpdated": "Last Updated",
+                "never": "Never",
+                "updateButton": "Update Charts",
+                "updating": "Updating charts",
+                "updated": "Chart library updated",
+                "partialUpdated": "Chart library updated; failed sources: {0}",
+                "updateFailed": "Chart library update failed",
+                "autoUpdate": "Auto Update",
+                "autoUpdateOptions": {
+                    "off": "Off",
+                    "daily": "Daily",
+                    "weekly": "Weekly",
+                    "monthly": "Monthly"
+                }
+            },
             "display": {
                 "title": "Display",
                 "showAcc": "Show Accuracy",

@@ -345,6 +345,77 @@
                                             margin: auto;
                                         "
                                     >
+                                        {{ $t("settings.settings.catalog.title") }}
+                                    </span>
+                                    <br />
+                                    <div>
+                                        {{ $t("settings.settings.catalog.lastUpdated") }}{{
+                                        $t("info.colon")
+                                        }}
+                                        {{
+                                        catalogUpdatedAt
+                                        ? formatCatalogTime(catalogUpdatedAt)
+                                        : $t("settings.settings.catalog.never")
+                                        }}
+                                    </div>
+                                    <br />
+                                    <div v-if="catalogUpdatedAt">
+                                        PZ {{ catalogCounts.pz }} · PT {{ catalogCounts.pt }} ·
+                                        Phira {{ catalogCounts.phira }}
+                                    </div>
+                                    <br />
+                                    <input
+                                        type="button"
+                                        :disabled="catalogUpdating"
+                                        :value="
+                                            catalogUpdating
+                                                ? $t('settings.settings.catalog.updating')
+                                                : $t('settings.settings.catalog.updateButton')
+                                        "
+                                        @click="updateChartCatalog()"
+                                    />
+                                    <span v-if="catalogProgress" style="margin-left: 10px">
+                                        {{ catalogProgress }}
+                                    </span>
+                                    <br /><br />
+                                    <div>
+                                        {{ $t("settings.settings.catalog.autoUpdate") }}{{
+                                        $t("info.colon")
+                                        }}
+                                        <select v-model="gameConfig.chartCatalogAutoUpdate">
+                                            <option value="off">
+                                                {{
+                                                $t("settings.settings.catalog.autoUpdateOptions.off")
+                                                }}
+                                            </option>
+                                            <option value="daily">
+                                                {{
+                                                $t("settings.settings.catalog.autoUpdateOptions.daily")
+                                                }}
+                                            </option>
+                                            <option value="weekly">
+                                                {{
+                                                $t("settings.settings.catalog.autoUpdateOptions.weekly")
+                                                }}
+                                            </option>
+                                            <option value="monthly">
+                                                {{
+                                                $t("settings.settings.catalog.autoUpdateOptions.monthly")
+                                                }}
+                                            </option>
+                                        </select>
+                                    </div>
+                                    <br />
+                                </div>
+                                <div style="display: block">
+                                    <span
+                                        style="
+                                            font-size: xx-large;
+                                            font-weight: bold;
+                                            color: darkslategray;
+                                            margin: auto;
+                                        "
+                                    >
                                         {{ $t("settings.settings.display.title") }}
                                     </span>
                                     <br />

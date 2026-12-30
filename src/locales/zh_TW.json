@@ -536,6 +536,23 @@
             }
         },
         "settings": {
+            "catalog": {
+                "title": "譜面庫",
+                "lastUpdated": "最近更新",
+                "never": "從未更新",
+                "updateButton": "更新譜面",
+                "updating": "正在更新譜面",
+                "updated": "譜面庫已更新",
+                "partialUpdated": "譜面庫已更新，以下來源失敗：{0}",
+                "updateFailed": "譜面庫更新失敗",
+                "autoUpdate": "自動更新",
+                "autoUpdateOptions": {
+                    "off": "關閉",
+                    "daily": "每天",
+                    "weekly": "每週",
+                    "monthly": "每月"
+                }
+            },
             "display": {
                 "title": "顯示",
                 "showAcc": "顯示Acc",
